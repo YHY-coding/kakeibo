@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ボーナス家計簿</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="家計簿">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f3f0e9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141917" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1 id="ttl"></h1><p class="note" id="topnote"></p></div>
+
+  <section id="p0">
+    <div class="card miss" id="missed" hidden><span id="missedTxt"></span><button type="button" class="mini" id="missedBtn">きのうの日付で入れる</button></div>
+    <div class="card" id="form"></div>
+    <h2>さいきんの記録</h2>
+    <div class="card"><ul class="list" id="recent"></ul></div>
+  </section>
+
+  <section id="p1" hidden>
+    <div class="mon" data-mon></div>
+    <div class="card">
+      <div class="cal" id="cal"></div>
+      <div class="sum"><div><small>収入</small><b id="sIn" style="color:var(--in)"></b></div><div><small>支出</small><b id="sOut" style="color:var(--out)"></b></div><div><small>合計</small><b id="sNet"></b></div></div>
+      <div class="sum2"><span>繰越金 <b id="sCarry"></b></span><span>残高 <b id="sBal"></b></span></div>
+    </div>
+    <div class="hrow"><h2 id="dayttl"></h2><button type="button" class="mini" id="allday" hidden>月ぜんぶ</button></div>
+    <div class="card"><ul class="list" id="daylist"></ul></div>
+  </section>
+
+  <section id="p2" hidden>
+    <div class="card"><div class="lab" style="margin-top:0">今月あと使えるお金(目安)</div><div class="big" id="rest"></div><div class="meter"><i id="restbar"></i></div><p class="note" style="margin-top:8px" id="restnote"></p></div>
+    <h2>カテゴリごとの残り</h2>
+    <div class="card" id="buds"></div>
+    <h2>毎月引かれるもの</h2>
+    <div class="card"><ul class="list" id="monthly"></ul></div>
+  </section>
+
+  <section id="p3" hidden>
+    <div class="card">
+      <div class="seg" role="group" aria-label="もとにするお金"><button type="button" id="wSrcB">ボーナス</button><button type="button" id="wSrcS">貯金</button></div>
+      <label class="lab" for="wAmt" id="wAmtLab" style="display:block;margin-top:0"></label>
+      <div class="money"><input type="number" inputmode="numeric" id="wAmt" min="0" placeholder="0"><span>円</span></div>
+      <label class="lab" for="wKeep" style="display:block;margin-top:12px">このうち残す分</label>
+      <div class="keep">
+        <div class="seg" role="group" aria-label="残す分の決め方"><button type="button" id="wModeP">割合</button><button type="button" id="wModeY">額</button></div>
+        <input type="number" inputmode="numeric" id="wKeep" min="0"><span id="wUnit">%</span>
+      </div>
+      <p class="note" style="margin-top:8px" id="wKeepNote"></p>
+    </div>
+    <h2>買い物に使える額</h2>
+    <div class="card">
+      <div class="big" id="wUse"></div>
+      <div class="stack" id="wBar" role="img"></div>
+      <div class="key" id="wKey"></div>
+      <div class="free"><div class="lab" style="margin-top:0" id="wRestLab"></div><div class="big" id="wRest"></div><p class="note" id="wRestNote"></p></div>
+    </div>
+    <div class="hrow"><h2>ほしいもの</h2><span class="note">チェック=今回買う</span></div>
+    <div class="card"><ul class="wl" id="wants"></ul></div>
+    <h2>ほしいものを足す</h2>
+    <div class="card addf">
+      <input type="text" id="wName" placeholder="なまえ(例: ベッド)" aria-label="ほしいものの名前">
+      <div class="row2"><input type="number" inputmode="numeric" id="wPrice" min="0" placeholder="値段(未定なら空のまま)" aria-label="値段(未定なら空のまま)"><input type="text" id="wWhen" placeholder="いつ" aria-label="いつ買うか" style="flex:0 0 86px"></div>
+      <div><div class="lab" style="margin-top:0">優先度</div><div class="chips" id="wPri"></div></div>
+      <button type="button" class="save" id="wAdd" style="margin-top:0">リストに足す</button>
+    </div>
+  </section>
+
+  <section id="p4" hidden>
+    <div class="seg" role="group" aria-label="グラフの種類"><button type="button" id="gOut">支出</button><button type="button" id="gIn">収入</button><button type="button" id="gTr">推移</button></div>
+    <div class="mon" data-mon></div>
+    <div class="card" id="trCard" hidden>
+      <select id="trSel" class="catsel" aria-label="推移を見るもの"></select>
+      <ul class="tr" id="trList"></ul>
+      <p class="note" id="trNote"></p>
+    </div>
+    <div class="card" id="pieCard">
+      <div class="pie"><svg viewBox="0 0 42 42" id="pie" role="img" aria-label="カテゴリ別の割合"></svg><div class="mid"><small>合計</small><b id="pietotal"></b></div></div>
+      <ul class="list leg" id="legend"></ul>
+    </div>
+  </section>
+
+  <section id="p5" hidden>
+    <h2 style="margin-top:8px">お金のこと</h2>
+    <div class="card">
+      <div class="fld"><label for="sIncome">月収<small>「目安」のもとになります</small></label><input type="number" inputmode="numeric" id="sIncome" min="0" placeholder="0"><span>円</span></div>
+      <div class="fld"><label for="sCarry">繰越金のはじめの額<small>使い始める前から持っていた額</small></label><input type="number" inputmode="numeric" id="sCarry" placeholder="0"><span>円</span></div>
+    </div>
+    <h2>毎月引かれるもの</h2>
+    <div class="card">
+      <ul class="list" id="fxList"></ul>
+      <div class="addf" style="margin-top:8px">
+        <div class="row2"><select id="fxCat" aria-label="カテゴリー"></select><input type="number" inputmode="numeric" id="fxAmt" min="0" placeholder="金額" aria-label="金額"></div>
+        <div class="row2" style="align-items:center"><label for="fxDay" style="font-size:15px;flex:0 0 auto">毎月</label><input type="number" inputmode="numeric" id="fxDay" min="1" max="31" value="1" style="flex:0 0 70px;text-align:right"><span style="font-size:15px">日</span>
+          <div class="seg" role="group" aria-label="金額の決まり方" style="margin:0;flex:1"><button type="button" id="fxK1">毎月同じ</button><button type="button" id="fxK2">毎月変わる</button></div></div>
+        <p class="note" id="fxNote"></p>
+        <button type="button" class="save" id="fxAdd" style="margin-top:0">毎月引かれるものに足す</button>
+      </div>
+    </div>
+    <h2>データ(この端末の中だけに保存)</h2>
+    <div class="card">
+      <p class="note" id="exInfo"></p>
+      <div class="btns"><button type="button" class="mini go" id="exBtn">書き出す(バックアップ)</button><button type="button" class="mini" id="imBtn">読み込む</button></div>
+      <div id="exBox" hidden>
+        <p class="note" style="margin-top:10px">ファイルで保存できないときは、下の文字を全部コピーして、メモなどに貼って残します。</p>
+        <textarea id="exOut" readonly aria-label="書き出したデータ"></textarea>
+        <div class="btns"><button type="button" class="mini" id="exCopy">コピーする</button></div>
+      </div>
+      <div id="imBox" hidden>
+        <p class="note" style="margin-top:10px">書き出したファイルを選ぶか、コピーしておいた文字を貼ります。</p>
+        <input type="file" id="imFile" accept=".json,application/json,text/plain" aria-label="書き出したファイルを選ぶ" style="max-width:100%;margin-top:6px">
+        <textarea id="imText" placeholder="ここに貼る" aria-label="書き出したデータを貼る" style="margin-top:8px"></textarea>
+        <div class="btns"><button type="button" class="mini" id="imRead">貼った文字を読む</button></div>
+        <div id="imConfirm" hidden><p class="warn" id="imMsg"></p><div class="btns"><button type="button" class="mini danger" id="imYes">置きかえる</button><button type="button" class="mini" id="imNo">やめる</button></div></div>
+      </div>
+    </div>
+    <h2>はじめからやり直す</h2>
+    <div class="card">
+      <div class="btns" style="margin-top:0"><button type="button" class="mini danger" id="rsBtn">すべての記録を消す</button></div>
+      <div id="rsConfirm" hidden><p class="warn">この端末の記録・設定・ほしいものが全部消えます。元に戻せません。先に書き出しをおすすめします。</p><div class="btns"><button type="button" class="mini danger" id="rsYes">本当に消す</button><button type="button" class="mini" id="rsNo">やめる</button></div></div>
+    </div>
+    <p class="ver" id="ver"></p>
+  </section>
+</div>
+
+<nav class="tabs" aria-label="ページ"><div role="tablist" id="tabs"></div></nav>
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
