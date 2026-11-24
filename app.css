@@ -174,3 +174,15 @@ select:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-
 .tr .tm{font-size:14px;color:var(--sub)}
 .tr .meter{margin:0;height:14px;border-radius:7px}
 .tr .yen{font-size:15px;min-width:84px;text-align:right}
+/* 明細CSVの取り込み */
+.fld select{flex:0 1 62%;width:62%;min-height:44px;font-size:15px}
+.cv li{display:block;padding:10px 0}
+.cv .r1{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.cv label{display:flex;gap:10px;align-items:center;min-width:0;flex:1}
+.cv label span{min-width:0;overflow-wrap:anywhere}
+.cv input[type=checkbox]{width:26px;height:26px;flex:0 0 auto;margin:0;accent-color:var(--ac)}
+.cv .r2{display:flex;gap:8px;align-items:center;margin-top:6px;padding-left:36px}
+.cv .r2 select{flex:1;min-height:42px}
+.cv li.off .r1{opacity:.55}
+.cv li.bad{font-size:13px;color:var(--sub)}
+.mini:disabled{opacity:.45}

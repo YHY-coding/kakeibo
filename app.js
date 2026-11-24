@@ -1,9 +1,9 @@
 /* ボーナス家計簿の画面。計算は logic.js(L)。データはこの端末の localStorage だけに置く */
 (function(){
 "use strict";
-var VERSION="0.2.0", KEY="bk.v1";
+var VERSION="0.3.0", KEY="bk.v1";
 var PAGES=[["入力","M12 5v14M5 12h14"],["カレンダー","M4 7h16v13H4zM4 11h16M8 4v4M16 4v4"],["目安","M4 19V9M10 19V5M16 19v-7M21 19H3"],["買い物","M6 8h12l-1 12H7zM9 8V6a3 3 0 0 1 6 0v2"],["グラフ","M12 3v9h9A9 9 0 1 1 12 3z"],["設定","M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"]];
-var TODAY=todayIso(), S=load(), mo=L.ym(TODAY), selDay=null, gType="out", trKey="out", openId=null, delId=null, form, pending=null, fxKind="固定";
+var TODAY=todayIso(), S=load(), mo=L.ym(TODAY), selDay=null, gType="out", trKey="out", openId=null, delId=null, form, pending=null, fxKind="固定", cv=null;
 
 function $(x){return document.getElementById(x)}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -196,7 +196,50 @@ function renderSettings(){var ul=$("fxList");ul.textContent="";
   $("fxK1").setAttribute("aria-pressed",fxKind==="固定");$("fxK2").setAttribute("aria-pressed",fxKind==="仮");
   $("fxNote").textContent=fxKind==="固定"?"携帯代など。1回足せば、毎月同じ額で入ります。":"電気代など。前の月と同じ額で仮に入れておき、請求額が分かったら直します。";
   $("exInfo").textContent="記録 "+S.entries.length+"件。"+(S.lastExport?"最後の書き出し: "+S.lastExport.replace(/-/g,"/"):"まだ書き出していません")+"。端末の故障や、ホーム画面のアイコンを消したときに備えて、ときどき書き出しておきます。";
-  $("ver").textContent="ボーナス家計簿 "+VERSION+" ・データはこの端末の中だけにあります"}
+  $("ver").textContent="ボーナス家計簿 "+VERSION+" ・データはこの端末の中だけにあります";renderCsv()}
+
+/* 明細CSVの取り込み。cv={rows:CSVの行, map:列の対応, items:取り込む前の一覧} */
+function cvCol(c){var m=cv.map,h=m.head&&m.head[c]?String(m.head[c]).trim():"",ex=String((cv.rows[m.start]||[])[c]||"").trim();
+  return (c+1)+"列目"+(h?" "+h.slice(0,10):"")+(ex?"(例 "+ex.slice(0,10)+")":"")}
+function cvFill(id,v){var sel=$(id);sel.textContent="";for(var c=0;c<cv.map.cols;c++){var o=el("option",null,cvCol(c));o.value=c;sel.appendChild(o)}sel.value=v>=0?v:0}
+function cvRebuild(){cv.items=L.buildImport(S,cv.rows,cv.map);renderCsv()}
+function renderCsv(){var u=L.lastImportCount(S);$("cvUndoBox").hidden=!u||!!cv;$("cvUndo").textContent="直前の取り込みを取り消す("+u+"件)";
+  $("cvBox").hidden=!cv;if(!cv)return;var m=cv.map,one=m.mode==="one";
+  cvFill("cvDate",m.date);cvFill("cvMemo",m.memo);cvFill("cvAmt",m.amt);cvFill("cvOut",m.out);cvFill("cvIn",m.inn);
+  $("cvM1").setAttribute("aria-pressed",one);$("cvM2").setAttribute("aria-pressed",!one);$("cvOne").hidden=!one;$("cvTwo").hidden=one;
+  $("cvS1").setAttribute("aria-pressed",m.sign==="plusOut");$("cvS2").setAttribute("aria-pressed",m.sign==="minusOut");
+  var ul=$("cvList");ul.textContent="";
+  cv.items.forEach(function(it){
+    if(it.err){ul.appendChild(el("li","bad",it.line+"行目は取り込みません("+it.err+")"));return}
+    var li=el("li",it.on?null:"off"),r1=el("div","r1"),lb=el("label"),cb=el("input"),r2=el("div","r2"),sel=el("select");
+    cb.type="checkbox";cb.checked=it.on;cb.addEventListener("change",function(){it.on=cb.checked;li.className=it.on?"":"off";cvSum()});
+    lb.appendChild(cb);lb.appendChild(el("span",null,md(it.date)+" "+(it.memo||"(摘要なし)")));r1.appendChild(lb);r1.appendChild(el("span","yen"+(it.t==="in"?" in":""),yen(it.a)));
+    var src=(it.t==="in"?L.INCATS:L.CATS).slice();if(src.indexOf(it.c)<0)src.push(it.c);
+    src.forEach(function(c){var o=el("option",null,c);o.value=c;sel.appendChild(o)});sel.value=it.c;sel.setAttribute("aria-label","カテゴリー");
+    sel.addEventListener("change",function(){it.c=sel.value});r2.appendChild(sel);
+    if(it.t==="in")r2.appendChild(el("span","tag fix","収入"));
+    if(it.dup)r2.appendChild(el("span","tag","重複かも"));else if(it.how==="rule")r2.appendChild(el("span","tag und","前に直した分類"));
+    li.appendChild(r1);li.appendChild(r2);ul.appendChild(li)});
+  cvSum()}
+function cvSum(){var n=0,o=0,i=0,d=0,b=0;cv.items.forEach(function(it){if(it.err){b++;return}if(it.dup)d++;if(it.on){n++;if(it.t==="in")i+=it.a;else o+=it.a}});
+  $("cvSum").textContent="チェックのついた "+n+"件を取り込みます(支出 "+yen(o)+" ・収入 "+yen(i)+")。"+(d?"すでに同じ日・同じ金額の記録がある "+d+"件は「重複かも」として、チェックを外してあります。":"")+(b?"読めない行が "+b+"件あります。":"")+"カテゴリーは違う所だけ直します。直した分類は次から使います。";
+  var g=$("cvGo");g.textContent=n+"件を取り込む";g.disabled=!n}
+function cvDecode(buf){try{return new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){try{return new TextDecoder("shift_jis").decode(buf)}catch(e2){return new TextDecoder().decode(buf)}}}
+function initCsv(){
+  $("cvFile").addEventListener("change",function(){var f=$("cvFile").files[0];if(!f)return;var rd=new FileReader();
+    rd.onerror=function(){toast("ファイルを読めませんでした")};
+    rd.onload=function(){var rows=L.parseCSV(cvDecode(rd.result)).slice(0,3000),m=L.guessMap(rows);
+      if(!m){cv=null;renderCsv();toast("日付のある行が見つかりませんでした(明細のCSVではないようです)");return}
+      cv={rows:rows,map:m,items:[]};cvRebuild()};
+    rd.readAsArrayBuffer(f)});
+  [["cvDate","date"],["cvMemo","memo"],["cvAmt","amt"],["cvOut","out"],["cvIn","inn"]].forEach(function(p){$(p[0]).addEventListener("change",function(){if(!cv)return;cv.map[p[1]]=+$(p[0]).value;cvRebuild()})});
+  function mode(v){if(!cv)return;var m=cv.map;m.mode=v;if(v==="one"&&m.amt<0)m.amt=m.out>=0?m.out:0;if(v==="two"){if(m.out<0)m.out=m.amt>=0?m.amt:0;if(m.inn<0)m.inn=Math.min(m.cols-1,m.out+1)}cvRebuild()}
+  $("cvM1").addEventListener("click",function(){mode("one")});$("cvM2").addEventListener("click",function(){mode("two")});
+  $("cvS1").addEventListener("click",function(){if(cv){cv.map.sign="plusOut";cvRebuild()}});$("cvS2").addEventListener("click",function(){if(cv){cv.map.sign="minusOut";cvRebuild()}});
+  $("cvNo").addEventListener("click",function(){cv=null;$("cvFile").value="";renderCsv()});
+  $("cvGo").addEventListener("click",function(){if(!cv)return;var n=L.commitImport(S,cv.items);if(!n)return;if(!save()){L.undoImport(S);return}
+    cv=null;$("cvFile").value="";renderAll();toast(n+"件を取り込みました")});
+  $("cvUndo").addEventListener("click",function(){var n=L.undoImport(S);save();renderAll();toast(n?"取り消しました: "+n+"件":"取り消す記録がありません")})}
 function initSettings(){var inc=$("sIncome"),car=$("sCarry"),sel=$("fxCat");
   function fill(){inc.value=S.income||"";car.value=S.carry0||""}fill();initSettings.fill=fill;
   inc.addEventListener("change",function(){S.income=L.int(inc.value);save();renderAll();toast("月収を保存しました")});
@@ -226,7 +269,7 @@ function initSettings(){var inc=$("sIncome"),car=$("sCarry"),sel=$("fxCat");
   /* やり直し */
   $("rsBtn").addEventListener("click",function(){$("rsConfirm").hidden=false});$("rsNo").addEventListener("click",function(){$("rsConfirm").hidden=true});
   $("rsYes").addEventListener("click",function(){S=L.blank();save();$("rsConfirm").hidden=true;$("exBox").hidden=true;afterReplace();toast("すべて消しました")})}
-function afterReplace(){openId=delId=null;selDay=null;mo=L.ym(TODAY);L.applyFixed(S,TODAY);save();initSettings.fill();initWants.fill();renderAll();renderWants()}
+function afterReplace(){cv=null;$("cvFile").value="";openId=delId=null;selDay=null;mo=L.ym(TODAY);L.applyFixed(S,TODAY);save();initSettings.fill();initWants.fill();renderAll();renderWants()}
 
 function go(i){for(var k=0;k<PAGES.length;k++)$("p"+k).hidden=k!==i;
   document.querySelectorAll("#tabs button").forEach(function(b,k){b.setAttribute("aria-selected",k===i)});$("ttl").textContent=PAGES[i][0];window.scrollTo(0,0)}
@@ -238,7 +281,7 @@ function init(){var tb=$("tabs");
   $("trSel").addEventListener("change",function(){trKey=$("trSel").value;renderAll()});
   $("missedBtn").addEventListener("click",function(){var y=L.missedYesterday(S,TODAY);if(y){form.setDate(y);toast("日付をきのうにしました")}});
   $("allday").addEventListener("click",function(){selDay=null;renderAll()});
-  form=buildForm($("form"));initWants();initSettings();
+  form=buildForm($("form"));initWants();initSettings();initCsv();
   if(L.applyFixed(S,TODAY))save();
   renderAll();renderWants();go(0);
   /* 日付が変わったら(開きっぱなしのとき)、今日を取り直す */

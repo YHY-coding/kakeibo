@@ -43,4 +43,34 @@ t("グラフの並びは決まった順。0円も並ぶ。知らないカテゴ�
 t("きのうの入れ忘れ",function(){var s=mk();assert.strictEqual(L.missedYesterday(s,"2026-11-03"),null);assert.strictEqual(L.missedYesterday(s,"2026-11-04"),"2026-11-03");assert.strictEqual(L.missedYesterday(s,"2026-11-21"),null);
   assert.strictEqual(L.missedYesterday(L.blank(),"2026-11-21"),null);assert.strictEqual(L.prevDay("2026-03-01"),"2026-02-28");assert.strictEqual(L.prevDay("2027-01-01"),"2026-12-31");
   var f=L.blank();L.addFixed(f,{c:"携帯代",a:1,day:1,kind:"固定"},"2026-11-01");L.applyFixed(f,"2026-11-02");L.addEntry(f,{date:"2026-10-30",t:"out",c:"その他",memo:"",a:1,sub:0});assert.strictEqual(L.missedYesterday(f,"2026-11-02"),"2026-11-01")});
+/* ---- 明細CSVの取り込み(店の名前・金額はすべて架空) ---- */
+var CARD='ご利用日,ご利用先,ご利用金額,備考\r\n2026/11/01,"まるかどスーパー 本店","3,120",\r\n2026/11/02,ｶﾌｪ ﾄﾏﾘｷﾞ,480,\r\n2026/11/02,"そらいろ書店, 駅前",１，６５０,\r\n2026/11/05,ほしぞら電気,6200,\r\n\r\n';
+var BANK='架空の明細\n日付\t摘要\t出金\t入金\t残高\n2026年11月20日\t給与 ミドリ商会\t\t200,000\t262,000\n2026年11月21日\tひだまり薬局\t1,480\t\t260,520\n合計\t\t1,480\t200,000\t\n';
+t("CSV: 行と列に分ける(引用符・全角・CRLF・タブ・空行)",function(){var r=L.parseCSV(CARD);assert.strictEqual(r.length,5);assert.strictEqual(r[1][1],"まるかどスーパー 本店");assert.strictEqual(r[1][2],"3,120");assert.strictEqual(r[3][1],"そらいろ書店, 駅前");
+  assert.deepStrictEqual(L.parseCSV('a,"b ""c""\nd",e'),[["a",'b "c"\nd',"e"]]);assert.strictEqual(L.parseCSV("﻿x,y\n")[0][0],"x");assert.strictEqual(L.parseCSV(BANK)[1].length,5);assert.deepStrictEqual(L.parseCSV(""),[])});
+t("CSV: 日付と金額の読み取り",function(){assert.strictEqual(L.csvDate("2026/11/3"),"2026-11-03");assert.strictEqual(L.csvDate("2026年1月9日"),"2026-01-09");assert.strictEqual(L.csvDate("20261103"),"2026-11-03");assert.strictEqual(L.csvDate("2026-11-03 12:30"),"2026-11-03");
+  assert.strictEqual(L.csvDate("2026/02/30"),null);assert.strictEqual(L.csvDate("11/3"),null);assert.strictEqual(L.csvDate("合計"),null);
+  assert.strictEqual(L.csvAmt("3,120"),3120);assert.strictEqual(L.csvAmt("¥1,200"),1200);assert.strictEqual(L.csvAmt("-500"),-500);assert.strictEqual(L.csvAmt("▲1,000"),-1000);assert.strictEqual(L.csvAmt("(300)"),-300);assert.strictEqual(L.csvAmt("１，６５０円"),1650);assert.strictEqual(L.csvAmt(""),null);assert.strictEqual(L.csvAmt("なし"),null)});
+t("CSV: 列の当たり(金額1列・見出しあり)",function(){var m=L.guessMap(L.parseCSV(CARD));assert.deepStrictEqual([m.start,m.date,m.memo,m.mode,m.amt,m.sign],[1,0,1,"one",2,"plusOut"])});
+t("CSV: 列の当たり(出金と入金の2列・残高は使わない・前置きの行を飛ばす)",function(){var m=L.guessMap(L.parseCSV(BANK));assert.deepStrictEqual([m.start,m.date,m.memo,m.mode,m.out,m.inn],[2,0,1,"two",2,3])});
+t("CSV: 列の当たり(見出しなし・マイナスが支出)",function(){var m=L.guessMap(L.parseCSV("2026/11/01,あおば食堂,-900\n2026/11/02,ふりこみ,5000\n"));assert.deepStrictEqual([m.start,m.date,m.memo,m.amt,m.sign],[0,0,1,2,"minusOut"]);assert.strictEqual(L.guessMap([["a","b"]]),null)});
+t("CSV: 自動の振り分け(キーワード・半角カナ・どれでもなければその他)",function(){var s=L.blank(),it=L.buildImport(s,L.parseCSV(CARD),L.guessMap(L.parseCSV(CARD)));
+  assert.deepStrictEqual(it.map(function(x){return x.c}),["食費(自炊)","飲み物","その他","電気代"]);assert.deepStrictEqual(it.map(function(x){return x.a}),[3120,480,1650,6200]);assert.ok(it.every(function(x){return x.on&&x.t==="out"&&!x.err}));
+  var b=L.buildImport(s,L.parseCSV(BANK),L.guessMap(L.parseCSV(BANK)));assert.deepStrictEqual([b[0].t,b[0].c,b[0].a],["in","給料",200000]);assert.deepStrictEqual([b[1].t,b[1].c,b[1].a],["out","医療費",1480]);
+  assert.strictEqual(b[2].err,"日付が読めません");assert.strictEqual(b[2].on,false)});
+t("CSV: 取り込み→同じファイルをもう一度は全部「重複」。合計は増えない",function(){var s=L.blank(),rows=L.parseCSV(CARD),m=L.guessMap(rows);
+  assert.strictEqual(L.commitImport(s,L.buildImport(s,rows,m)),4);assert.strictEqual(L.tot(s,"2026-11","out"),11450);
+  var again=L.buildImport(s,rows,m);assert.ok(again.every(function(x){return x.dup&&!x.on}));assert.strictEqual(L.commitImport(s,again),0);assert.strictEqual(s.entries.length,4)});
+t("CSV: 重複は件数ぶんだけ。同じ日に同じ額が2回あれば、2件目は新しい記録",function(){var s=L.blank();L.addEntry(s,{date:"2026-11-02",t:"out",c:"飲み物",memo:"手入力",a:480,sub:0});
+  var rows=L.parseCSV("2026/11/02,カフェ とまりぎ,480\n2026/11/02,カフェ とまりぎ,480\n"),it=L.buildImport(s,rows,L.guessMap(rows));assert.deepStrictEqual(it.map(function(x){return x.dup}),[true,false]);
+  assert.strictEqual(L.commitImport(s,it),1);assert.strictEqual(s.entries.length,2)});
+t("CSV: 直したカテゴリーを覚えて、次から使う",function(){var s=L.blank(),rows=L.parseCSV(CARD),m=L.guessMap(rows),it=L.buildImport(s,rows,m);it[2].c="趣味";L.commitImport(s,it);
+  assert.deepStrictEqual(L.autoCat(s,"そらいろ書店,  駅前","out"),["趣味","rule"]);assert.strictEqual(L.autoCat(s,"そらいろ書店, 駅前","in")[0],"その他");assert.strictEqual(s.rules.length,1);
+  L.learn(s,"そらいろ書店, 駅前","out","その他");assert.strictEqual(s.rules.length,1);assert.strictEqual(L.autoCat(s,"そらいろ書店, 駅前","out")[0],"その他")});
+t("CSV: 直前の取り込みを取り消す(手入力は残る)。書き出しデータの形も通る",function(){var s=mk(),n0=s.entries.length,rows=L.parseCSV(CARD);L.commitImport(s,L.buildImport(s,rows,L.guessMap(rows)));
+  /* mk() に同じ日・同じ額(11/1 3,120)があるので、1件は重複として外れる */
+  assert.strictEqual(L.lastImportCount(s),3);assert.strictEqual(L.check(JSON.parse(JSON.stringify(s))),"");assert.strictEqual(L.undoImport(s),3);assert.strictEqual(s.entries.length,n0);assert.strictEqual(L.undoImport(s),0);
+  assert.deepStrictEqual(L.normalize({v:1,entries:[]}).rules,[])});
+t("CSV: 金額1列でマイナスが支出の明細(プラスは収入)",function(){var s=L.blank(),rows=L.parseCSV("日付,内容,金額\n2026/11/01,あおば食堂,-900\n2026/11/20,給与,200000\n2026/11/21,メモだけ,\n"),it=L.buildImport(s,rows,L.guessMap(rows));
+  assert.deepStrictEqual(it.map(function(x){return x.t+x.a}),["out900","in200000","out0"]);assert.strictEqual(it[2].err,"金額が読めません");assert.strictEqual(it[0].c,"食費(外食)")});
 console.log("all "+n+" passed");
