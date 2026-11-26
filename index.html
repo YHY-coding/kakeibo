@@ -39,6 +39,17 @@
 
   <section id="p2" hidden>
     <div class="card"><div class="lab" style="margin-top:0">今月あと使えるお金(目安)</div><div class="big" id="rest"></div><div class="meter"><i id="restbar"></i></div><p class="note" style="margin-top:8px" id="restnote"></p></div>
+    <h2>カードの引き落とし予定</h2>
+    <div class="card">
+      <div class="lab" style="margin-top:0">これから引かれる合計</div><div class="big" id="dueTot"></div>
+      <ul class="list" id="dues"></ul>
+      <p class="note" id="dueNote"></p>
+      <div class="addf" id="dueAdd" style="margin-top:10px">
+        <div class="lab" style="margin:0">請求額が分かったら足す(明細の金額など)</div>
+        <div class="row2"><select id="dueCard" aria-label="カード"></select><select id="dueDate" aria-label="引き落とし日"></select></div>
+        <div class="row2"><input type="number" inputmode="numeric" id="dueAmt" min="0" placeholder="請求額" aria-label="請求額"><button type="button" class="mini go" id="dueBtn" style="flex:0 0 auto;min-height:42px">足す</button></div>
+      </div>
+    </div>
     <h2>カテゴリごとの残り</h2>
     <div class="card" id="buds"></div>
     <h2>毎月引かれるもの</h2>
@@ -95,6 +106,18 @@
       <div class="fld"><label for="sIncome">月収<small>「目安」のもとになります</small></label><input type="number" inputmode="numeric" id="sIncome" min="0" placeholder="0"><span>円</span></div>
       <div class="fld"><label for="sCarry">繰越金のはじめの額<small>使い始める前から持っていた額</small></label><input type="number" inputmode="numeric" id="sCarry" placeholder="0"><span>円</span></div>
     </div>
+    <h2>クレジットカード</h2>
+    <div class="card">
+      <ul class="list" id="cdList"></ul>
+      <div class="addf" style="margin-top:8px">
+        <input type="text" id="cdName" placeholder="カードの名前(例: カードA)" aria-label="カードの名前">
+        <div class="row2" style="align-items:center"><label for="cdClose" style="font-size:15px;flex:0 0 auto">締め日</label><select id="cdClose" style="flex:1"></select></div>
+        <div class="row2" style="align-items:center"><label for="cdPay" style="font-size:15px;flex:0 0 auto">引き落とし</label><input type="number" inputmode="numeric" id="cdPay" min="1" max="31" value="27" style="flex:0 0 70px;text-align:right"><span style="font-size:15px">日</span>
+          <div class="seg" role="group" aria-label="引き落とし月" style="margin:0;flex:1"><button type="button" id="cdG1">翌月</button><button type="button" id="cdG2">翌々月</button></div></div>
+        <p class="note" id="cdNote">カードで払った分を、締め日で区切って、引き落とし日の予定にまとめます。締め日が分からないときは「あとで入れる」を選びます(月末締めとして仮に計算します)。</p>
+        <div class="btns" style="margin-top:0"><button type="button" class="save" id="cdAdd" style="margin-top:0;flex:1"></button><button type="button" class="mini" id="cdCancel" hidden>やめる</button></div>
+      </div>
+    </div>
     <h2>毎月引かれるもの</h2>
     <div class="card">
       <ul class="list" id="fxList"></ul>
@@ -112,6 +135,7 @@
       <input type="file" id="cvFile" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="明細のCSVファイルを選ぶ" style="max-width:100%;margin-top:8px">
       <div class="btns" id="cvUndoBox" hidden><button type="button" class="mini danger" id="cvUndo"></button></div>
       <div id="cvBox" hidden>
+        <div class="fld" id="cvCardRow"><label for="cvCard">この明細のカード<small>カードの明細なら選ぶ</small></label><select id="cvCard"></select></div>
         <div class="lab" style="margin-top:14px">列の対応(違っていたら直す)</div>
         <div class="fld"><label for="cvDate">日付</label><select id="cvDate"></select></div>
         <div class="fld"><label for="cvMemo">摘要(店の名前など)</label><select id="cvMemo"></select></div>

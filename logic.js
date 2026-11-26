@@ -8,7 +8,7 @@ var OFTEN=["食費(自炊)","食費(外食)","お菓子","飲み物","交通費"
 var RATIO=[["食費(自炊)",0.125],["食費(外食)",0.06],["日用品",0.03],["交通費",0.04],["趣味",0.05],["交際費",0.05]];
 var SPLIT_FROM="食費(自炊)", SPLIT_TO="日用品";
 
-function blank(){return {v:1,seq:1,entries:[],income:0,carry0:0,fixed:[],skip:[],shop:{src:"bonus",amt:0,mode:"pct",pct:30,yen:0},wants:[],lastExport:null,rules:[],lastImp:null}}
+function blank(){return {v:1,seq:1,entries:[],income:0,carry0:0,fixed:[],skip:[],shop:{src:"bonus",amt:0,mode:"pct",pct:30,yen:0},wants:[],lastExport:null,rules:[],lastImp:null,cards:[],bills:[],lastPay:null}}
 function pad(n){return (n<10?"0":"")+n}
 function iso(y,m,d){return y+"-"+pad(m)+"-"+pad(d)}
 function ym(date){return date.slice(0,7)}
@@ -69,11 +69,13 @@ function check(o){if(!o||typeof o!=="object"||o.v!==1)return "このアプリの
     if(!e||!/^\d{4}-\d{2}-\d{2}$/.test(e.date)||(e.t!=="in"&&e.t!=="out")||typeof e.c!=="string"||typeof e.a!=="number"||!isFinite(e.a)||e.a<0)return "記録の"+(i+1)+"件目が読めません"}
   if(o.fixed&&!Array.isArray(o.fixed))return "毎月引かれるものが読めません";
   if(o.wants&&!Array.isArray(o.wants))return "ほしいものが読めません";
+  if(o.cards&&!Array.isArray(o.cards))return "カードが読めません";
+  if(o.bills&&!Array.isArray(o.bills))return "カードの請求額が読めません";
   return ""}
 /* 足りない項目を初期値で埋め、番号(seq)がかぶらないようにする */
 function normalize(o){var b=blank(),k;for(k in b)if(o[k]==null)o[k]=b[k];for(k in b.shop)if(o.shop[k]==null)o.shop[k]=b.shop[k];
   var mx=0;o.entries.forEach(function(e){if(e.id==null)e.id=0;if(e.id>mx)mx=e.id;if(e.sub==null)e.sub=0;if(e.memo==null)e.memo=""});
-  o.fixed.forEach(function(f){if(f.id>mx)mx=f.id});
+  o.fixed.forEach(function(f){if(f.id>mx)mx=f.id});o.cards.forEach(function(f){if(f.id>mx)mx=f.id});o.bills.forEach(function(f){if(f.id>mx)mx=f.id});
   o.entries.forEach(function(e){if(!e.id)e.id=++mx});
   if(!(o.seq>mx))o.seq=mx+1;return o}
 
@@ -129,15 +131,33 @@ function buildImport(s,rows,m){var have={},out=[];s.entries.forEach(function(e){
     out.push(it)}
   return out}
 /* チェックのついた行を記録に足す。カテゴリーを直した行は、摘要ごと覚える。足した件数を返す */
-function commitImport(s,items){var b=s.seq,n=0;items.forEach(function(it){if(!it.on||it.err)return;
-  if(it.c!==it.c0)learn(s,it.memo,it.t,it.c);addEntry(s,{date:it.date,t:it.t,c:it.c,memo:it.memo,a:it.a,sub:0,imp:b});n++});
+function commitImport(s,items,cd){var b=s.seq,n=0;items.forEach(function(it){if(!it.on||it.err)return;
+  if(it.c!==it.c0)learn(s,it.memo,it.t,it.c);var e={date:it.date,t:it.t,c:it.c,memo:it.memo,a:it.a,sub:0,imp:b};if(cd!=null&&it.t==="out")e.cd=cd;addEntry(s,e);n++});
   if(n)s.lastImp=b;return n}
 function lastImportCount(s){return s.lastImp==null?0:s.entries.filter(function(e){return e.imp===s.lastImp}).length}
 function undoImport(s){if(s.lastImp==null)return 0;var b=s.lastImp,n=s.entries.length;s.entries=s.entries.filter(function(e){return e.imp!==b});s.lastImp=null;return n-s.entries.length}
 
+/* ---- クレジットカードの引き落とし予定 ----
+   カード = {id,n:名前,close:締め日(0=月末),pay:引き落とし日,gap:締め月から何か月後(1=翌月,2=翌々月),prov:締め日が仮}
+   カードで払った支出には cd(カードの番号)をつける。締め日までの分を、まとめて引き落とし日の予定にする */
+function findCard(s,id){for(var i=0;i<s.cards.length;i++)if(s.cards[i].id===id)return s.cards[i];return null}
+function payDateIn(c,pm){return pm+"-"+pad(Math.min(c.pay||27,daysIn(pm)))}
+function cardCycle(c,date){var m=ym(date),cl=c.close>0?Math.min(c.close,daysIn(m)):daysIn(m),cm=(+date.slice(8,10))<=cl?m:addMonth(m,1),pm=addMonth(cm,c.gap||1);return {close:cm,pm:pm,date:payDateIn(c,pm)}}
+function addCard(s,c){c.id=s.seq++;s.cards.push(c);return c}
+function removeCard(s,id){s.cards=s.cards.filter(function(c){return c.id!==id});s.bills=s.bills.filter(function(b){return b.cid!==id})}
+/* 手で入れた請求額(その引き落とし日の合計を、記録からの計算より優先する)。a が null なら取り消す */
+function setBill(s,cid,date,a){s.bills=s.bills.filter(function(b){return !(b.cid===cid&&b.date===date)});if(a!=null)s.bills.push({id:s.seq++,cid:cid,date:date,a:int(a)})}
+/* 今日以降に引かれる予定。引き落とし日ごと・カードごと。amt=請求額があればそれ、なければ記録の合計 */
+function dues(s,today){var map={},order=[];function slot(c,d){var k=c.id+"|"+d;if(!map[k]){map[k]={cid:c.id,name:c.n,date:d,calc:0,cnt:0,bill:null,amt:0,prov:!!c.prov};order.push(k)}return map[k]}
+  s.entries.forEach(function(e){if(e.cd==null||e.t!=="out")return;var c=findCard(s,e.cd);if(!c)return;var x=slot(c,cardCycle(c,e.date).date);x.calc+=e.a;x.cnt++});
+  s.bills.forEach(function(b){var c=findCard(s,b.cid);if(c)slot(c,b.date).bill=b});
+  return order.map(function(k){var x=map[k];x.amt=x.bill?x.bill.a:x.calc;return x}).filter(function(x){return x.date>=today}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:a.cid-b.cid})}
+/* 今日までの残高(繰越金のはじめの額 + 今日までの収入 − 支出)。カード払いも使った日に引いてある */
+function bal(s,today){return s.entries.reduce(function(a,e){return e.date<=today?a+(e.t==="in"?e.a:-e.a):a},s.carry0||0)}
+
 var L={CATS:CATS,INCATS:INCATS,OFTEN:OFTEN,RATIO:RATIO,SPLIT_FROM:SPLIT_FROM,blank:blank,pad:pad,iso:iso,ym:ym,daysIn:daysIn,firstDow:firstDow,addMonth:addMonth,int:int,
   inMonth:inMonth,tot:tot,carry:carry,byCat:byCat,calc:calc,wCalc:wCalc,budgets:budgets,addEntry:addEntry,findEntry:findEntry,removeEntry:removeEntry,
-  series:series,ordered:ordered,prevDay:prevDay,missedYesterday:missedYesterday,fixedEntry:fixedEntry,applyFixed:applyFixed,addFixed:addFixed,removeFixed:removeFixed,check:check,normalize:normalize,
+  series:series,ordered:ordered,prevDay:prevDay,missedYesterday:missedYesterday,fixedEntry:fixedEntry,applyFixed:applyFixed,addFixed:addFixed,removeFixed:removeFixed,check:check,normalize:normalize,findCard:findCard,payDateIn:payDateIn,cardCycle:cardCycle,addCard:addCard,removeCard:removeCard,setBill:setBill,dues:dues,bal:bal,
   nk:nk,parseCSV:parseCSV,csvDate:csvDate,csvAmt:csvAmt,guessMap:guessMap,autoCat:autoCat,learn:learn,buildImport:buildImport,commitImport:commitImport,lastImportCount:lastImportCount,undoImport:undoImport};
 if(typeof module!=="undefined"&&module.exports)module.exports=L;else root.L=L;
 })(typeof self!=="undefined"?self:this);

@@ -186,3 +186,9 @@ select:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-
 .cv li.off .r1{opacity:.55}
 .cv li.bad{font-size:13px;color:var(--sub)}
 .mini:disabled{opacity:.45}
+/* カード */
+.payrow{display:flex;gap:8px;align-items:center;margin-top:10px}
+.payrow .seg{margin:0}
+.list li.dedit{display:flex;gap:8px;align-items:center;justify-content:flex-start;padding:0 0 10px;flex-wrap:wrap}
+.list li.dedit input{width:130px;text-align:right}
+.list li.dedit .mini{min-height:44px}

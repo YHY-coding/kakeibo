@@ -73,4 +73,25 @@ t("CSV: 直前の取り込みを取り消す(手入力は残る)。書き出し�
   assert.deepStrictEqual(L.normalize({v:1,entries:[]}).rules,[])});
 t("CSV: 金額1列でマイナスが支出の明細(プラスは収入)",function(){var s=L.blank(),rows=L.parseCSV("日付,内容,金額\n2026/11/01,あおば食堂,-900\n2026/11/20,給与,200000\n2026/11/21,メモだけ,\n"),it=L.buildImport(s,rows,L.guessMap(rows));
   assert.deepStrictEqual(it.map(function(x){return x.t+x.a}),["out900","in200000","out0"]);assert.strictEqual(it[2].err,"金額が読めません");assert.strictEqual(it[0].c,"食費(外食)")});
+/* ---- カードの引き落とし予定(カード名・金額はすべて架空) ---- */
+function cardS(){var s=L.blank();s.carry0=100000;L.addCard(s,{n:"カードA",close:15,pay:27,gap:1,prov:false});L.addCard(s,{n:"カードB",close:0,pay:26,gap:1,prov:true});return s}
+t("カード: 締め日で区切って、引き落とし日を決める",function(){var s=cardS(),A=s.cards[0],B=s.cards[1];
+  assert.strictEqual(L.cardCycle(A,"2026-11-15").date,"2026-12-27");assert.strictEqual(L.cardCycle(A,"2026-11-16").date,"2027-01-27");assert.strictEqual(L.cardCycle(A,"2026-12-31").date,"2027-02-27");
+  assert.strictEqual(L.cardCycle(B,"2026-11-30").date,"2026-12-26");assert.strictEqual(L.cardCycle(B,"2026-12-01").date,"2027-01-26");
+  assert.strictEqual(L.cardCycle({close:31,pay:31,gap:1},"2027-01-31").date,"2027-02-28");assert.strictEqual(L.cardCycle({close:10,pay:5,gap:2},"2026-11-11").date,"2027-02-05")});
+t("カード: 引き落とし予定=カードごと・日ごとの合計。過ぎた分は出ない",function(){var s=cardS(),A=s.cards[0].id,B=s.cards[1].id;
+  L.addEntry(s,{date:"2026-11-03",t:"out",c:"食費(自炊)",memo:"",a:3000,sub:0,cd:A});L.addEntry(s,{date:"2026-11-15",t:"out",c:"日用品",memo:"",a:2000,sub:0,cd:A});L.addEntry(s,{date:"2026-11-20",t:"out",c:"趣味",memo:"",a:7000,sub:0,cd:A});
+  L.addEntry(s,{date:"2026-11-20",t:"out",c:"交通費",memo:"",a:500,sub:0,cd:B});L.addEntry(s,{date:"2026-11-20",t:"out",c:"交通費",memo:"現金",a:400,sub:0});L.addEntry(s,{date:"2026-11-21",t:"in",c:"その他",memo:"",a:9999,sub:0,cd:A});
+  var d=L.dues(s,"2026-11-25");assert.deepStrictEqual(d.map(function(x){return [x.date,x.name,x.amt,x.cnt]}),[["2026-12-26","カードB",500,1],["2026-12-27","カードA",5000,2],["2027-01-27","カードA",7000,1]]);assert.strictEqual(d[0].prov,true);
+  assert.deepStrictEqual(L.dues(s,"2026-12-27").map(function(x){return x.date}),["2026-12-27","2027-01-27"]);assert.deepStrictEqual(L.dues(s,"2026-12-28").map(function(x){return x.date}),["2027-01-27"])});
+t("カード: 手で入れた請求額が計算より優先。記録がなくても出る。取り消せる",function(){var s=cardS(),A=s.cards[0].id;L.addEntry(s,{date:"2026-11-03",t:"out",c:"食費(自炊)",memo:"",a:3000,sub:0,cd:A});
+  L.setBill(s,A,"2026-12-27",12345);var d=L.dues(s,"2026-11-25");assert.deepStrictEqual([d[0].amt,d[0].calc,!!d[0].bill],[12345,3000,true]);
+  L.setBill(s,A,"2026-12-27",20000);assert.strictEqual(s.bills.length,1);assert.strictEqual(L.dues(s,"2026-11-25")[0].amt,20000);
+  L.setBill(s,A,"2027-02-27",8000);assert.deepStrictEqual(L.dues(s,"2026-11-25").map(function(x){return [x.date,x.amt]}),[["2026-12-27",20000],["2027-02-27",8000]]);
+  L.setBill(s,A,"2026-12-27",null);assert.strictEqual(L.dues(s,"2026-11-25")[0].amt,3000)});
+t("カード: 残高は今日まで。カードを消すと、そのカードの請求額も消える",function(){var s=cardS(),A=s.cards[0].id;L.addEntry(s,{date:"2026-11-03",t:"in",c:"給料",memo:"",a:50000,sub:0});L.addEntry(s,{date:"2026-11-04",t:"out",c:"趣味",memo:"",a:8000,sub:0,cd:A});L.addEntry(s,{date:"2026-12-01",t:"out",c:"趣味",memo:"",a:1,sub:0});
+  assert.strictEqual(L.bal(s,"2026-11-25"),142000);L.setBill(s,A,"2026-12-27",5);L.removeCard(s,A);assert.strictEqual(s.bills.length,0);assert.strictEqual(s.cards.length,1);assert.strictEqual(L.dues(s,"2026-11-25").length,0)});
+t("カード: 書き出し→読み込みで残る。古いデータにはカードの欄を補う。取り込みにカードをつける",function(){var s=cardS(),A=s.cards[0].id;L.setBill(s,A,"2026-12-27",1000);var o=L.normalize(JSON.parse(JSON.stringify(s)));assert.strictEqual(L.check(o),"");assert.strictEqual(o.cards.length,2);assert.strictEqual(o.bills[0].a,1000);
+  var old=L.normalize({v:1,entries:[],fixed:[{id:9}]});assert.deepStrictEqual([old.cards,old.bills],[[],[]]);assert.ok(old.seq>9);assert.notStrictEqual(L.check({v:1,entries:[],cards:5}),"");
+  var rows=L.parseCSV(CARD),it=L.buildImport(s,rows,L.guessMap(rows));L.commitImport(s,it,A);assert.ok(s.entries.every(function(e){return e.cd===A}));assert.strictEqual(L.dues(s,"2026-11-05").length>0,true)});
 console.log("all "+n+" passed");
